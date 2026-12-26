@@ -1603,6 +1603,9 @@ in advance; otherwise the suite installs them using `apt-get`. Omit
 
 Load and transfer benchmarks live under [`benchmarks/`](./benchmarks) and are
 not part of the default test suite.
+The [checkpoint, restore and fork benchmark](./benchmarks/checkpoint_restore/)
+uses an isolated cluster and a stateful probe. Its driver unit tests run with
+`make sdk-test`.
 
 ## Public value types
 

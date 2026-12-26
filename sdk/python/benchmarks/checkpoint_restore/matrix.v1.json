@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "id": "cr-fork-v1",
+  "purpose": "stateful checkpoint and fork regression",
+  "units": {
+    "duration": "ms",
+    "size": "bytes",
+    "rate": "verified operations/s"
+  },
+  "workload": {
+    "ram_seed": 29,
+    "file_seed": 17,
+    "ram": 268435456,
+    "file": 33554432,
+    "fsync": true,
+    "first_page": 48923,
+    "generations": [
+      {
+        "name": "G0",
+        "kind": "full"
+      },
+      {
+        "name": "G1",
+        "ram_dirty": 4096,
+        "file_dirty": 4096,
+        "distinct_from": []
+      },
+      {
+        "name": "G2",
+        "ram_dirty": 4096,
+        "file_dirty": 4096,
+        "distinct_from": [
+          "G1"
+        ]
+      },
+      {
+        "name": "G3",
+        "ram_dirty": 33554432,
+        "file_dirty": 1048576,
+        "unique_per_child": true
+      }
+    ],
+    "oracle": [
+      "process_nonce",
+      "first_page",
+      "whole_ram_digest",
+      "whole_file_digest",
+      "unique_branch_patch",
+      "unchanged_parent",
+      "restore_without_other_generations"
+    ]
+  },
+  "invariants": {
+    "runsc_default_stage": "unchanged",
+    "storage_writes_during_read": 0,
+    "require_release": true,
+    "writeback": false,
+    "sync_output": true,
+    "checkpoint_success": "committed",
+    "restore_success": "verified_response",
+    "no_hidden_retries": true,
+    "network_heartbeat": "persistent",
+    "observe_idle_s": 30
+  },
+  "shapes": [
+    {
+      "name": "checkpoint",
+      "sources": 100,
+      "instances": 100,
+      "barriers": [
+        "G0",
+        "G1",
+        "G2",
+        "G3"
+      ],
+      "mode": "online"
+    },
+    {
+      "name": "restore",
+      "sources": 100,
+      "children_per_source": 1,
+      "restore_generations": [
+        "G2",
+        "G3"
+      ],
+      "steps": [
+        "ready",
+        "full_read",
+        "private_write",
+        "resave",
+        "delete_sources",
+        "verify_fresh"
+      ]
+    },
+    {
+      "name": "fork_one",
+      "sources": 1,
+      "children_per_source": 100,
+      "from": "G0",
+      "steps": [
+        "ready",
+        "full_read",
+        "G1",
+        "G2",
+        "G3",
+        "parent_readback",
+        "delete_sources",
+        "restore_G3",
+        "full_read_G3"
+      ]
+    },
+    {
+      "name": "fork_many",
+      "sources": 10,
+      "children_per_source": 10,
+      "from": "distinct_G3",
+      "steps": [
+        "ready",
+        "full_read",
+        "unique_write",
+        "G4",
+        "parent_readback",
+        "delete_sources",
+        "restore_G4",
+        "full_read_G4"
+      ]
+    }
+  ],
+  "comparison_key": [
+    "shape",
+    "generation",
+    "interface",
+    "workload_digest",
+    "resource_profile",
+    "storage",
+    "cache_state",
+    "placement",
+    "parent_process_state",
+    "retained_generations",
+    "gc_state",
+    "clock_scope",
+    "durability",
+    "mode",
+    "prefetch",
+    "instrumentation",
+    "deadlines"
+  ],
+  "tracks": {
+    "product": "published API",
+    "runtime": "node/runtime entry",
+    "calibration": "XFS, object, distributed FS and client network"
+  },
+  "storage": [
+    {
+      "type": "xfs",
+      "placement": [
+        "same_worker"
+      ]
+    },
+    {
+      "type": "distributed_fs",
+      "views": [
+        "ro",
+        "rw"
+      ],
+      "placement": [
+        "same_worker",
+        "cross_worker"
+      ],
+      "compression": "lz4",
+      "block": 1048576,
+      "client_cache": 4294967296,
+      "readahead": 4194304
+    }
+  ],
+  "profiles": {
+    "smoke": {
+      "concurrency": [
+        1,
+        4
+      ],
+      "pairs": 1,
+      "release_evidence": false
+    },
+    "sweep": {
+      "concurrency": [
+        1,
+        16,
+        32,
+        64,
+        100
+      ],
+      "pairs": 1,
+      "release_evidence": false
+    },
+    "qualification": {
+      "concurrency": [
+        100
+      ],
+      "control": "A/A",
+      "order": [
+        "AB",
+        "BA",
+        "AB",
+        "BA",
+        "AB",
+        "BA"
+      ],
+      "release_evidence": true
+    },
+    "overload": {
+      "arrival": "fixed_rate",
+      "include_rejections": true,
+      "release_evidence": false
+    }
+  },
+  "proposed_gates": {
+    "confidence": 0.95,
+    "relative_margin": 0.05,
+    "max_missing_required": 0,
+    "max_errors": 0,
+    "max_integrity_failures": 0,
+    "insufficient": "inconclusive",
+    "independent_unit": "paired batch"
+  }
+}
